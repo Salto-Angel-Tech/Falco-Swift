@@ -19,8 +19,8 @@ from falco.studio.parse import TagParser, TrainParser, parser_for
             {"type": "gave_up", "generated": 40, "total": 200},
         ),
         (
-            "Labelling 180 states (20 already in data.jsonl)...",
-            {"type": "labelling", "pending": 180, "already": 20, "output": "data.jsonl"},
+            "Labelling 180 states (20 already in dataset default)...",
+            {"type": "labelling", "pending": 180, "already": 20, "dataset": "default"},
         ),
         (
             "  failed: ValueError: expected a JSON object, got list",
@@ -32,8 +32,8 @@ from falco.studio.parse import TagParser, TrainParser, parser_for
         ),
         ("  150/180", {"type": "progress", "done": 150, "total": 180}),
         (
-            "Done: 178 states labelled, 2 failed -> data.jsonl",
-            {"type": "done", "ok": 178, "failed": 2, "output": "data.jsonl"},
+            "Done: 178 states labelled, 2 failed -> dataset default",
+            {"type": "done", "ok": 178, "failed": 2, "dataset": "default"},
         ),
     ],
 )

@@ -1,0 +1,79 @@
+{
+  "name": "Minimal",
+  "settings": {
+    "questions": "default",
+    "dataset": "default",
+    "cases": "default"
+  },
+  "questions": {
+    "default": {
+      "urgente": {
+        "type": "noul",
+        "instructions": "El mensaje transmite urgencia o sensibilidad al tiempo"
+      }
+    }
+  },
+  "data": {
+    "default": {
+      "questions": "default",
+      "rows": [
+        {
+          "state": "Necesito el informe antes de las 18 h, es para la reunión de directorio.",
+          "labels": {
+            "urgente": [0.95, 0.05]
+          }
+        },
+        {
+          "state": "El sistema está caído y no podemos facturar, ¡urgente!",
+          "labels": {
+            "urgente": [0.98, 0.02]
+          }
+        },
+        {
+          "state": "Mañana vence el plazo y todavía no me respondieron.",
+          "labels": {
+            "urgente": [0.85, 0.15]
+          }
+        },
+        {
+          "state": "Cuando puedan, ¿me mandan el manual de usuario?",
+          "labels": {
+            "urgente": [0.08, 0.92]
+          }
+        },
+        {
+          "state": "Quería saber si tienen planes anuales.",
+          "labels": {
+            "urgente": [0.05, 0.95]
+          }
+        },
+        {
+          "state": "Gracias por la ayuda de la semana pasada.",
+          "labels": {
+            "urgente": [0.02, 0.98]
+          }
+        },
+        {
+          "state": "Les escribo para actualizar mi dirección de envío.",
+          "labels": {
+            "urgente": [0.2, 0.8]
+          }
+        },
+        {
+          "state": "¿Lo pueden resolver hoy? Tengo un cliente esperando.",
+          "labels": {
+            "urgente": [0.9, 0.1]
+          }
+        }
+      ]
+    }
+  },
+  "cases": {
+    "default": [
+      {
+        "name": "ejemplo",
+        "state": "Necesito una respuesta hoy mismo."
+      }
+    ]
+  }
+}

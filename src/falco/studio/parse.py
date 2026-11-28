@@ -29,12 +29,12 @@ _TAG_PATTERNS: list[tuple[re.Pattern, Callable[[re.Match], dict]]] = [
         lambda m: {"type": "gave_up", "generated": int(m[1]), "total": int(m[2])},
     ),
     (
-        re.compile(r"^Labelling (\d+) states \((\d+) already in (.*)\)\.\.\.$"),
+        re.compile(r"^Labelling (\d+) states \((\d+) already in dataset (.*)\)\.\.\.$"),
         lambda m: {
             "type": "labelling",
             "pending": int(m[1]),
             "already": int(m[2]),
-            "output": m[3],
+            "dataset": m[3],
         },
     ),
     (
@@ -50,8 +50,8 @@ _TAG_PATTERNS: list[tuple[re.Pattern, Callable[[re.Match], dict]]] = [
         lambda m: {"type": "progress", "done": int(m[1]), "total": int(m[2])},
     ),
     (
-        re.compile(r"^Done: (\d+) states labelled, (\d+) failed -> (.*)$"),
-        lambda m: {"type": "done", "ok": int(m[1]), "failed": int(m[2]), "output": m[3]},
+        re.compile(r"^Done: (\d+) states labelled, (\d+) failed -> dataset (.*)$"),
+        lambda m: {"type": "done", "ok": int(m[1]), "failed": int(m[2]), "dataset": m[3]},
     ),
 ]
 
