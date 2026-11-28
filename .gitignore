@@ -41,7 +41,7 @@ node_modules/
 web/dist/
 
 # Trained model folders (published to MinIO / the Hugging Face Hub, never to git)
-models/
+/models/
 *.db.bak-*
 *.db.backup-*
 
