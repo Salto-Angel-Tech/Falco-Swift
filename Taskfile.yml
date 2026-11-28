@@ -4,13 +4,18 @@ version: "3"
 dotenv: [".env"]
 
 vars:
-  QUESTIONS: questions.json
-  DATA: data.jsonl
+  # Project (tenant) every task works in; its data never mixes with another project's.
+  PROJECT: default
+  # Seed template (seeds/<TEMPLATE>.json)
+  TEMPLATE: support
+  # Dataset names inside the project, in the SQLite database (falco.db, or FALCO_DB)
+  QUESTIONS: default
+  DATA: default
   MODEL: model_s1
   PROVIDER: anthropic
   GENERATE: "200"
   PORT: "8000"
-  CASES: cases
+  CASES: default
 
 tasks:
   default:
@@ -27,24 +32,29 @@ tasks:
   tag:
     desc: "Label states with the teacher LLM (vars: PROVIDER, GENERATE, QUESTIONS, DATA)"
     cmds:
-      - uv run falco tag --questions {{.QUESTIONS}} --generate {{.GENERATE}} --provider {{.PROVIDER}} --output {{.DATA}} {{.CLI_ARGS}}
+      - uv run python -m falco tag --project {{.PROJECT}} --questions {{.QUESTIONS}} --generate {{.GENERATE}} --provider {{.PROVIDER}} --dataset {{.DATA}} {{.CLI_ARGS}}
 
   train:
-    desc: "Train and calibrate the student (vars: DATA, MODEL)"
+    desc: "Train and calibrate the student into models/<PROJECT>/<MODEL> (vars: PROJECT, DATA, MODEL)"
     cmds:
-      - uv run falco train --data {{.DATA}} --output {{.MODEL}} {{.CLI_ARGS}}
+      - uv run python -m falco train --project {{.PROJECT}} --dataset {{.DATA}} --output models/{{.PROJECT}}/{{.MODEL}} {{.CLI_ARGS}}
 
   serve:
-    desc: "Serve the model over HTTP (vars: MODEL, PORT)"
+    desc: "Serve a project's model and agents over HTTP (vars: PROJECT, MODEL, PORT)"
     env:
-      MODEL_S1: "{{.MODEL}}"
+      MODEL_S1: "models/{{.PROJECT}}/{{.MODEL}}"
     cmds:
-      - uv run falco serve --port {{.PORT}} {{.CLI_ARGS}}
+      - uv run python -m falco serve --project {{.PROJECT}} --port {{.PORT}} {{.CLI_ARGS}}
 
   studio:
     desc: Run the Falco Studio backend on http://127.0.0.1:8001
     cmds:
-      - uv run falco studio --host 127.0.0.1 --port 8001 {{.CLI_ARGS}}
+      - uv run python -m falco studio --host 127.0.0.1 --port 8001 {{.CLI_ARGS}}
+
+  gateway:
+    desc: Run the public API gateway (falco serve, every project) on http://127.0.0.1:8000
+    cmds:
+      - uv run python -m falco serve --all-projects --host 127.0.0.1 --port 8000 {{.CLI_ARGS}}
 
   web:install:
     desc: Install the Falco Studio frontend dependencies
@@ -77,13 +87,13 @@ tasks:
       - npm run lint
 
   dev:
-    desc: Run the studio backend and the frontend dev server together
-    deps: [studio, web:dev]
+    desc: Run the studio backend, the public API gateway and the frontend dev server together
+    deps: [studio, gateway, web:dev]
 
   evaluate:
-    desc: "Print the model's answers for hand-written cases (vars: MODEL, QUESTIONS, CASES)"
+    desc: "Print the model's answers for hand-written cases (vars: PROJECT, MODEL, QUESTIONS, CASES)"
     cmds:
-      - uv run falco evaluate --model {{.MODEL}} --questions {{.QUESTIONS}} --cases {{.CASES}} {{.CLI_ARGS}}
+      - uv run python -m falco evaluate --project {{.PROJECT}} --model {{.MODEL}} --questions {{.QUESTIONS}} --cases {{.CASES}} {{.CLI_ARGS}}
 
   pipeline:
     desc: Label, train and serve end to end
@@ -95,13 +105,19 @@ tasks:
   test:
     desc: Run the test suite
     cmds:
-      - uv run pytest {{.CLI_ARGS}}
+      - uv run python -m pytest {{.CLI_ARGS}}
+
+  test:coverage:
+    desc: Run the test suite with a coverage report
+    cmds:
+      - uv run python -m pytest --cov --cov-report=term {{.CLI_ARGS}}
 
   lint:
     desc: Check lint and formatting
     cmds:
       - uv run ruff check .
       - uv run ruff format --check .
+      - uv run python -m pyright
 
   format:
     desc: Auto-fix lint issues and format the code
@@ -114,3 +130,85 @@ tasks:
     cmds:
       - task: lint
       - task: test
+
+  docker:build:
+    desc: Build the Falco Studio Docker image (web UI + backend)
+    cmds:
+      - docker compose build
+
+  docker:up:
+    desc: Run Falco Studio in Docker on http://127.0.0.1:8001
+    cmds:
+      - docker compose up --build {{.CLI_ARGS}}
+
+  minio:
+    desc: Run MinIO (S3 model store) in Docker on :9000, console on http://127.0.0.1:9001
+    cmds:
+      - docker compose up -d minio minio-init
+
+  models:push:
+    desc: "Upload a project's local model folders to the S3 model store (vars: PROJECT; -- --all)"
+    cmds:
+      - uv run python -m falco models push --project {{.PROJECT}} {{.CLI_ARGS}}
+
+  models:hub-push:
+    desc: "Publish a model to the Hugging Face Hub, needs HF_TOKEN (vars: PROJECT, MODEL, HUB_REPO)"
+    requires:
+      vars: [HUB_REPO]
+    cmds:
+      - uv run python -m falco models hub-push --project {{.PROJECT}} --name {{.MODEL}} --repo {{.HUB_REPO}} {{.CLI_ARGS}}
+
+  db:ls:
+    desc: "List the datasets of a project (vars: PROJECT)"
+    cmds:
+      - uv run python -m falco db --project {{.PROJECT}} ls
+
+  seed:
+    desc: "Load default data, agents and graphs into a project (vars: PROJECT, TEMPLATE)"
+    cmds:
+      - uv run python -m falco seed --project {{.PROJECT}} --template {{.TEMPLATE}} {{.CLI_ARGS}}
+
+  seed:reset:
+    desc: "Wipe a project's data (not its models) and seed it again (vars: PROJECT, TEMPLATE)"
+    cmds:
+      - uv run python -m falco seed --project {{.PROJECT}} --template {{.TEMPLATE}} --reset {{.CLI_ARGS}}
+
+  bootstrap:
+    desc: "Seed a project and pull its template's model from the Hub (vars: PROJECT, TEMPLATE)"
+    cmds:
+      - uv run python -m falco bootstrap --project {{.PROJECT}} --template {{.TEMPLATE}} {{.CLI_ARGS}}
+
+  project:new:
+    desc: "Create a project (vars: PROJECT; extra: -- --name Acme --set provider=groq)"
+    cmds:
+      - uv run python -m falco project new {{.PROJECT}} {{.CLI_ARGS}}
+
+  project:ls:
+    desc: List the projects
+    cmds:
+      - uv run python -m falco project ls
+
+  project:show:
+    desc: "Settings and models of a project (vars: PROJECT)"
+    cmds:
+      - uv run python -m falco project show {{.PROJECT}}
+
+  project:rm:
+    desc: "Delete a project, all its data and its models/<PROJECT>/ folders (vars: PROJECT)"
+    prompt: "Delete project {{.PROJECT}} and everything it owns?"
+    cmds:
+      - uv run python -m falco project rm {{.PROJECT}} --yes
+
+  docker:seed:
+    desc: "Seed a project inside Docker, in the mounted falco.db (vars: PROJECT, TEMPLATE)"
+    cmds:
+      - docker compose run --rm -e PROJECT={{.PROJECT}} -e TEMPLATE={{.TEMPLATE}} seed {{.CLI_ARGS}}
+
+  db:import-legacy:
+    desc: "Import questions.json, data.jsonl and cases/ into the database (vars: QUESTIONS, DATA, CASES)"
+    cmds:
+      - uv run python -m falco db --project {{.PROJECT}} import questions questions.json --name {{.QUESTIONS}}
+      - cmd: uv run python -m falco db --project {{.PROJECT}} import data data.jsonl --name {{.DATA}}
+        ignore_error: true
+      - cmd: uv run python -m falco db --project {{.PROJECT}} import cases cases --name {{.CASES}}
+        ignore_error: true

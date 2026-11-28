@@ -1,0 +1,134 @@
+# Settings shared by studio and bootstrap. Trained models live in the MinIO bucket below.
+# The store, endpoint and scheme are fixed on purpose: inside Docker MinIO is always
+# reachable as minio:9000, so a host-oriented .env (FALCO_MODEL_STORE=local,
+# FALCO_S3_ENDPOINT=localhost:9000) must not leak in. Credentials and the bucket can still
+# be overridden from .env. falco.db lives in the project folder (/workspace).
+x-falco-env: &falco-env
+  FALCO_MODEL_STORE: s3
+  FALCO_S3_ENDPOINT: minio:9000
+  FALCO_S3_SECURE: "false"
+  FALCO_S3_BUCKET: ${FALCO_S3_BUCKET:-falco-models}
+  FALCO_S3_ACCESS_KEY: ${FALCO_S3_ACCESS_KEY:-falco}
+  FALCO_S3_SECRET_KEY: ${FALCO_S3_SECRET_KEY:-falco-dev-secret}
+  FALCO_MODEL_CACHE: /cache/models
+  FALCO_DB: ${FALCO_DB:-falco.db}
+
+services:
+  studio:
+    build: .
+    image: falco-studio
+    # Localhost only: the studio starts processes and writes files under /workspace.
+    ports:
+      - "127.0.0.1:8001:8001"
+    env_file:
+      - path: .env
+        required: false
+    environment: *falco-env
+    depends_on:
+      minio:
+        condition: service_healthy
+      # The UI starts once the project is seeded and its model is in the bucket.
+      bootstrap:
+        condition: service_completed_successfully
+    volumes:
+      # falco.db (every dataset: questions, labelled data, states, cases) lives in the
+      # project folder, mounted at /workspace; models are fetched into the model-cache volume.
+      - ./:/workspace
+      - hf-cache:/cache/huggingface
+      - model-cache:/cache/models
+
+  # S3-compatible object storage for trained models (console on http://127.0.0.1:9001).
+  # The upstream minio/minio images are no longer published; pgsty/minio is the
+  # community-maintained fork with the same CLI and API.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${FALCO_S3_ACCESS_KEY:-falco}
+      MINIO_ROOT_PASSWORD: ${FALCO_S3_SECRET_KEY:-falco-dev-secret}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # One-shot: creates the models bucket (the studio also creates it on first use).
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_USER: ${FALCO_S3_ACCESS_KEY:-falco}
+      S3_PASSWORD: ${FALCO_S3_SECRET_KEY:-falco-dev-secret}
+      S3_BUCKET: ${FALCO_S3_BUCKET:-falco-models}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mc alias set local http://minio:9000 "$$S3_USER" "$$S3_PASSWORD" &&
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+    restart: "no"
+
+  # One-shot, on every `docker compose up`: seeds PROJECT from TEMPLATE (falco seed) and
+  # pulls the template's pinned model from the Hugging Face Hub into the bucket, then
+  # activates it if the project has none. The first run downloads about 1.1 GB into the
+  # hf-cache volume; later runs skip it and finish in seconds. FALCO_SEED_MODEL=off only
+  # seeds (offline use).
+  bootstrap:
+    image: falco-studio
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *falco-env
+      FALCO_SEED_MODEL: ${FALCO_SEED_MODEL:-}
+    depends_on:
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./:/workspace
+      - hf-cache:/cache/huggingface
+      - model-cache:/cache/models
+    command:
+      - falco
+      - bootstrap
+      - --project
+      - ${PROJECT:-default}
+      - --template
+      - ${TEMPLATE:-support}
+    restart: "no"
+
+  # One-shot: `task docker:seed PROJECT=acme TEMPLATE=support`, or
+  # `PROJECT=acme docker compose run --rm seed --reset`. Writes into the mounted falco.db.
+  seed:
+    image: falco-studio
+    build: .
+    profiles: [seed]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PROJECT: ${PROJECT:-default}
+      TEMPLATE: ${TEMPLATE:-support}
+    volumes:
+      - ./:/workspace
+    entrypoint:
+      - sh
+      - -c
+      - 'exec falco seed --project "$$PROJECT" --template "$$TEMPLATE" "$$@"'
+      - seed
+    command: []
+
+volumes:
+  hf-cache:
+  model-cache:
+  minio-data:
