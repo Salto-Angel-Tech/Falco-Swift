@@ -1,14 +1,15 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+/** Cards are subtle glass with a hairline border; they cast no shadow. */
+export const cardClassName =
+  "glass-subtle flex flex-col gap-6 overflow-hidden rounded-xl border py-6 text-card-foreground"
+
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
-      className={cn(
-        "flex flex-col gap-6 overflow-hidden rounded-xl bg-card py-6 text-card-foreground shadow-card",
-        className
-      )}
+      className={cn(cardClassName, className)}
       {...props}
     />
   )
@@ -31,7 +32,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("text-headline-sm font-semibold", className)}
+      className={cn("text-headline-sm font-medium tracking-[-0.02em]", className)}
       {...props}
     />
   )

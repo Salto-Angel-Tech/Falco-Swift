@@ -28,7 +28,11 @@ classifiers = [
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=1.8.0",
+    "boto3==1.44.13",
+    "cryptography>=44",
     "fastapi>=0.141.1",
+    "huggingface-hub==1.33.0",
+    "numpy>=2.0",
     "protobuf>=6.33.0",
     "python-dotenv>=1.2.1",
     "sentencepiece>=0.2.1",
@@ -53,12 +57,48 @@ Issues = "https://github.com/Salto-Angel-Tech/Falco-Swift/issues"
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "moto[s3]==5.2.6",
+    "pyright>=1.1.414",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.0",
 ]
 
+# Windows dev machines get the CUDA build of torch so training uses the GPU.
+# Linux (Docker, CI) keeps resolving torch from PyPI exactly as before.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Coverage runs on demand (`task test:coverage`, CI), not on every local test run.
+[tool.coverage.run]
+source = ["falco"]
+omit = ["*/__main__.py"]
+
+[tool.coverage.report]
+skip_covered = true
+show_missing = true
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "standard"
+pythonVersion = "3.13"
+# Packages with known errors (15 in total when type checking was added). Remove each one
+# from this list once `uv run python -m pyright src/falco/<package>` is clean.
+exclude = [
+    "src/falco/inference",
+    "src/falco/labelling",
+    "src/falco/storage",
+    "src/falco/studio",
+    "src/falco/training",
+]
 
 [tool.ruff]
 line-length = 100

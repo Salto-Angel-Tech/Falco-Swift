@@ -1,3 +1,4 @@
+import { AnimatedBar } from "@/components/motion/AnimatedBar";
 import { percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,6 @@ export function BarRow({
   value: number;
   selected?: boolean;
 }) {
-  const width = Math.min(100, Math.max(0, value * 100));
   return (
     <div
       className="grid grid-cols-[minmax(0,7.5rem)_1fr_3.5rem] items-center gap-3 text-body"
@@ -20,15 +20,7 @@ export function BarRow({
       <span className={cn("truncate", selected ? "font-semibold text-foreground" : "text-muted-foreground")}>
         {label}
       </span>
-      <span className="h-2 overflow-hidden rounded-full bg-surface-highest">
-        <span
-          className={cn(
-            "block h-full rounded-full transition-[width] duration-500 ease-brand",
-            selected ? "bg-primary" : "bg-secondary-tone/60",
-          )}
-          style={{ width: `${width}%` }}
-        />
-      </span>
+      <AnimatedBar value={value} fillClassName={selected ? "bg-primary" : "bg-secondary-tone/60"} />
       <span className="text-right font-mono text-code-sm text-muted-foreground">{percent(value)}</span>
     </div>
   );

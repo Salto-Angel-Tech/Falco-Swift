@@ -28,11 +28,13 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   )
 }
 
+export const tableBodyClassName = "[&_tr:last-child]:border-0"
+
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn(tableBodyClassName, className)}
       {...props}
     />
   )
@@ -51,14 +53,14 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
+export const tableRowClassName =
+  "border-b border-surface-high transition-colors hover:bg-surface-low has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted"
+
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn(
-        "border-b border-surface-high transition-colors hover:bg-surface-low has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
-        className
-      )}
+      className={cn(tableRowClassName, className)}
       {...props}
     />
   )

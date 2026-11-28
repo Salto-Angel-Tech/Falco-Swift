@@ -3,7 +3,14 @@ import { MonoLabel } from "@/components/brand/Eyebrow";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useActiveModel, useDataSummary, useJob, useJobs, useRunningJob } from "@/hooks/queries";
+import {
+  DEFAULT_NAME,
+  useActiveModel,
+  useDataSummary,
+  useJob,
+  useJobs,
+  useRunningJob,
+} from "@/hooks/queries";
 import { fixed, formatDate, percent } from "@/lib/format";
 import { reduceTrainEvents } from "@/lib/jobProgress";
 
@@ -23,8 +30,8 @@ function StatusHeader({ children }: { children: ReactNode }) {
 }
 
 /** Container: live dataset status for the Label step. */
-export function LabelStatus({ path = "data.jsonl" }: { path?: string }) {
-  const data = useDataSummary(path);
+export function LabelStatus({ dataset = DEFAULT_NAME }: { dataset?: string }) {
+  const data = useDataSummary(dataset);
   const running = useRunningJob("tag");
   if (data.isLoading) return <Skeleton className="h-16" />;
   return (
@@ -37,7 +44,7 @@ export function LabelStatus({ path = "data.jsonl" }: { path?: string }) {
             {data.data?.exists ? "dataset ready" : "no dataset yet"}
           </Badge>
         )}
-        <span className="font-mono text-caption text-text-3">{path}</span>
+        <span className="font-mono text-caption text-text-3">dataset {dataset}</span>
       </StatusHeader>
       <div className="grid grid-cols-3 gap-3">
         <Stat label="rows" value={data.data?.rows ?? 0} />

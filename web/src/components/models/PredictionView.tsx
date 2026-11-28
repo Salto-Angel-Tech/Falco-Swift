@@ -1,16 +1,16 @@
 import { Check } from "lucide-react";
+import { m } from "motion/react";
 import type { Decision, Prediction } from "@/api/types";
+import { AnimatedBar } from "@/components/motion/AnimatedBar";
+import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { fixed, percent } from "@/lib/format";
+import { SPRING } from "@/lib/motion";
 import { peakEntry, rankDistribution } from "@/lib/predictions";
 import { cn } from "@/lib/utils";
 
 type Of<T extends Prediction["type"]> = Extract<Prediction, { type: T }>;
 
 const PILL = "inline-flex items-center rounded-sm px-2 py-0.5 font-mono text-code-sm font-semibold";
-
-function clampPct(value: number) {
-  return Math.min(100, Math.max(0, value * 100));
-}
 
 function NoulBody({ name, prediction }: { name: string; prediction: Of<"noul"> }) {
   const p = prediction.noul;
@@ -21,18 +21,14 @@ function NoulBody({ name, prediction }: { name: string; prediction: Of<"noul"> }
         <span className={cn(PILL, verdict ? "bg-error-surface text-error-text" : "bg-surface-container text-muted-foreground")}>
           {verdict ? "true" : "false"}
         </span>
-        <span className="font-mono text-stat-lg font-semibold text-primary">{percent(p)}</span>
+        <span className="flex items-baseline gap-2">
+          {prediction.confidence !== undefined && (
+            <span className="font-mono text-code-sm text-text-3">conf. {percent(prediction.confidence)}</span>
+          )}
+          <AnimatedNumber value={p} format={percent} className="font-mono text-stat-lg font-semibold text-primary" />
+        </span>
       </div>
-      <div
-        className="flex h-3.5 overflow-hidden rounded-full bg-surface-highest"
-        role="img"
-        aria-label={`P(${name}=true) ${percent(p)}`}
-      >
-        <span
-          className="block h-full rounded-full bg-primary transition-[width] duration-500 ease-brand"
-          style={{ width: `${clampPct(p)}%` }}
-        />
-      </div>
+      <AnimatedBar value={p} className="h-3.5" label={`P(${name}=true) ${percent(p)}`} />
       <div className="flex justify-between gap-3 font-mono text-code-sm text-muted-foreground">
         <span className="truncate">
           P({name}=true) {percent(p)}
@@ -54,9 +50,11 @@ function ChoiceBody({ prediction }: { prediction: Of<"choice"> }) {
         </span>
         <span className="flex items-baseline gap-2">
           <span className="font-mono text-code-sm text-text-3">conf. {percent(prediction.confidence)}</span>
-          <span className="font-mono text-stat-lg font-semibold text-primary">
-            {percent(prediction.probability[prediction.choice])}
-          </span>
+          <AnimatedNumber
+            value={prediction.probability[prediction.choice]}
+            format={percent}
+            className="font-mono text-stat-lg font-semibold text-primary"
+          />
         </span>
       </div>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -77,15 +75,7 @@ function ChoiceBody({ prediction }: { prediction: Of<"choice"> }) {
                 {winner && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
                 <span className="truncate">{option}</span>
               </span>
-              <span className="h-2 overflow-hidden rounded-full bg-surface-highest">
-                <span
-                  className={cn(
-                    "block h-full rounded-full transition-[width] duration-500 ease-brand",
-                    winner ? "bg-primary" : "bg-secondary-tone/60",
-                  )}
-                  style={{ width: `${clampPct(value)}%` }}
-                />
-              </span>
+              <AnimatedBar value={value} fillClassName={winner ? "bg-primary" : "bg-secondary-tone/60"} />
               <span
                 className={cn(
                   "text-right font-mono text-code-sm",
@@ -111,11 +101,23 @@ function ScoreBody({ prediction }: { prediction: Of<"score"> }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-baseline gap-2 text-caption text-muted-foreground">
           E(score):
-          <span className="font-mono text-stat-lg font-semibold text-warning">{fixed(prediction.score, 2)}</span>
+          <AnimatedNumber
+            value={prediction.score}
+            format={(value) => fixed(value, 2)}
+            className="font-mono text-stat-lg font-semibold text-warning"
+          />
           <span className="font-mono text-code-sm text-text-3">/ 1.00</span>
         </span>
         <span className="flex items-center gap-2">
           <span className="font-mono text-code-sm text-text-3">conf. {percent(prediction.confidence)}</span>
+          {prediction.spread !== undefined && (
+            <span
+              className="font-mono text-code-sm text-text-3"
+              title="How split the levels are: 0% = one level, 100% = torn between the ends"
+            >
+              spread {percent(prediction.spread)}
+            </span>
+          )}
           {peak && (
             <span className={cn(PILL, "bg-warning-surface break-all text-warning-text")}>{peak[0]}</span>
           )}
@@ -133,12 +135,14 @@ function ScoreBody({ prediction }: { prediction: Of<"score"> }) {
               return (
                 <div key={level} className="flex min-w-0 flex-col items-center gap-1" title={`${level}: ${percent(value)}`}>
                   <div className="relative flex h-24 w-full items-end justify-center">
-                    <span
+                    <m.span
                       className={cn(
-                        "block w-full max-w-10 rounded-t-sm transition-[height] duration-500 ease-brand",
+                        "block w-full max-w-10 rounded-t-sm",
                         isPeak ? "bg-primary" : "bg-secondary-fixed-dim",
                       )}
-                      style={{ height: `${height}%` }}
+                      initial={{ height: "4%" }}
+                      animate={{ height: `${height}%` }}
+                      transition={SPRING}
                     />
                     {isPeak && (
                       <span className="absolute -top-1 rounded-sm bg-warning-surface px-1 font-mono text-[10px] leading-4 font-semibold text-warning-text">

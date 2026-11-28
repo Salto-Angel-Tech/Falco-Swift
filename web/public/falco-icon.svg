@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 90 302 302">
+  <style>
+    .diamond { fill: #0b1f14; }
+    @media (prefers-color-scheme: dark) {
+      .diamond { fill: #eaf5ec; }
+    }
+  </style>
+  <g fill="#57d27a">
+    <path d="M121 97 L211 148 L233 200 L235 240 L229 250 Z" />
+    <path d="M380 97 L290 148 L268 200 L266 240 L272 250 Z" />
+    <circle cx="250.5" cy="372" r="14" />
+  </g>
+  <path class="diamond" d="M250.5 127 L270 206 L250.5 333 L231 206 Z" />
+</svg>

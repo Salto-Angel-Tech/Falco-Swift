@@ -2,7 +2,11 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from falco.inference.model import entropy_normalize, log_probs_by_group  # noqa: E402
+from falco.inference.model import (  # noqa: E402
+    entropy_normalize,
+    log_probs_by_group,
+    ordinal_spread,
+)
 
 
 @pytest.mark.parametrize(
@@ -43,3 +47,23 @@ def test_log_probs_by_group_temperature_softens_the_distribution():
 
     assert soft[0] < sharp[0]
     assert soft.tolist() == pytest.approx(torch.softmax(logits / 2.0, dim=-1).tolist())
+
+
+@pytest.mark.parametrize(
+    ("probs", "expected"),
+    [
+        ([1.0, 0.0, 0.0], 0.0),
+        ([0.0, 1.0, 0.0], 0.0),
+        ([0.5, 0.0, 0.5], 1.0),
+        ([0.5, 0.5], 1.0),
+    ],
+)
+def test_ordinal_spread_bounds(probs, expected):
+    assert ordinal_spread(probs) == pytest.approx(expected)
+
+
+def test_ordinal_spread_sees_what_entropy_misses():
+    bimodal = [0.5, 0.0, 0.0, 0.0, 0.5]
+    centered = [0.0, 0.25, 0.5, 0.25, 0.0]
+
+    assert ordinal_spread(bimodal) > ordinal_spread(centered)

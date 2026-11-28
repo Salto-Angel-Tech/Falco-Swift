@@ -3,8 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f9f9f8" />
-    <link rel="icon" type="image/png" href="/falco-icon.png" />
+    <meta name="theme-color" content="#0b0f14" />
+    <script>
+      // Apply the saved theme before first paint so there is no flash of the wrong one.
+      // Dark is the default; keep the key in sync with src/hooks/useTheme.ts.
+      (function () {
+        var theme = "dark";
+        try {
+          if (localStorage.getItem("falco-theme") === "light") theme = "light";
+        } catch (e) {}
+        if (theme === "dark") document.documentElement.classList.add("dark");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && theme === "light") meta.setAttribute("content", "#f9f9f8");
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/falco-icon.svg" />
     <link rel="apple-touch-icon" href="/falco-icon.png" />
     <title>Falco Studio</title>
   </head>

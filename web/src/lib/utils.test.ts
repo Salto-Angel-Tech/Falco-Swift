@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cn } from "./utils";
+import { cn, matchesName } from "./utils";
 
 describe("cn", () => {
   it("keeps custom font-size tokens next to text colors", () => {
@@ -13,5 +13,18 @@ describe("cn", () => {
 
   it("still merges conflicting colors", () => {
     expect(cn("text-muted-foreground", "text-primary")).toBe("text-primary");
+  });
+});
+
+describe("matchesName", () => {
+  it("matches every name when the filter is blank", () => {
+    expect(matchesName("Billing agent", "")).toBe(true);
+    expect(matchesName("Billing agent", "   ")).toBe(true);
+  });
+
+  it("matches a case-insensitive substring of the trimmed filter", () => {
+    expect(matchesName("Billing agent", " BILL ")).toBe(true);
+    expect(matchesName("Billing agent", "agent")).toBe(true);
+    expect(matchesName("Billing agent", "refund")).toBe(false);
   });
 });

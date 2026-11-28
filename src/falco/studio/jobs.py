@@ -4,7 +4,12 @@ Each job is a child process ([python, -u, -m, module, --flag=value...], never a 
 whose merged stdout/stderr is read line by line, parsed into progress events and
 persisted under <state_dir>/jobs/<id>.log and <id>.json so the history survives a
 restart. Only whitelisted flags that mirror the modules' argparse definitions are
-accepted, and file paths must stay inside the studio root.
+accepted: datasets are passed by name (A-Z a-z 0-9 _ -), file paths must stay inside the
+studio root, and the database is the studio's own, handed down through FALCO_DB.
+
+Every job runs in one project (FALCO_PROJECT): it reads and writes only that project's
+data, a train job saves its model under models/<project>/, and only one job of each kind
+runs per project at a time.
 """
 
 import json
@@ -17,7 +22,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from falco.inference.pooling import DEFAULT_POOLING, POOLINGS
 from falco.labelling.teachers import PROVIDERS
+from falco.storage.projects import DEFAULT_PROJECT, MODELS_DIR, check_project_id
+from falco.storage.repository import DEFAULT_NAME, check_name
 from falco.studio.parse import parser_for
 
 KINDS = ("tag", "train")
@@ -26,6 +34,11 @@ MODULES = {"tag": "falco.labelling.tag", "train": "falco.training.train"}
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
 ACTIVE = ("queued", "running")
+# Flags the stages declare but the studio sets itself (FALCO_DB and FALCO_PROJECT).
+MANAGED_FLAGS = ("--db", "--project")
+# Flags only the command line offers: studio jobs never pass them (--keep-local keeps the
+# trained folder after an s3 upload, a manual debugging aid).
+CLI_ONLY_FLAGS = ("--keep-local",)
 
 
 class JobConflict(RuntimeError):
@@ -35,7 +48,7 @@ class JobConflict(RuntimeError):
 @dataclass(frozen=True)
 class FlagSpec:
     flag: str
-    kind: str  # "str", "int", "float", "path" or "choice"
+    kind: str  # "str", "int", "float", "path", "name" or "choice"
     default: object = None
     choices: tuple[str, ...] = ()
     required: bool = False
@@ -43,11 +56,12 @@ class FlagSpec:
 
 FLAGS: dict[str, dict[str, FlagSpec]] = {
     "tag": {
-        "questions": FlagSpec("--questions", "path", "questions.json", required=True),
-        "states": FlagSpec("--states", "path"),
+        "questions": FlagSpec("--questions", "name", DEFAULT_NAME),
+        "states": FlagSpec("--states", "name"),
         "generate": FlagSpec("--generate", "int", 0),
+        "generated_pool": FlagSpec("--generated-pool", "name", "generated"),
         "domain": FlagSpec("--domain", "str", "customer messages sent to a support team"),
-        "output": FlagSpec("--output", "path", "data.jsonl"),
+        "dataset": FlagSpec("--dataset", "name", DEFAULT_NAME),
         "provider": FlagSpec(
             "--provider", "choice", os.environ.get("FALCO_PROVIDER", "anthropic"), PROVIDERS
         ),
@@ -59,13 +73,15 @@ FLAGS: dict[str, dict[str, FlagSpec]] = {
         "max_retries": FlagSpec("--max-retries", "int", 3),
     },
     "train": {
-        "data": FlagSpec("--data", "path", "data.jsonl"),
+        "dataset": FlagSpec("--dataset", "name", DEFAULT_NAME),
         "base": FlagSpec("--base", "str", "microsoft/mdeberta-v3-base"),
+        # A model name or a folder under models/<project>/ (see scoped_output).
         "output": FlagSpec("--output", "path", "model_s1"),
         "epochs": FlagSpec("--epochs", "int", 4),
         "lr": FlagSpec("--lr", "float", 2e-5),
         "batch": FlagSpec("--batch", "int", 8),
         "max_len": FlagSpec("--max-len", "int", 384),
+        "pooling": FlagSpec("--pooling", "choice", DEFAULT_POOLING, POOLINGS),
         "val": FlagSpec("--val", "float", 0.1),
         "seed": FlagSpec("--seed", "int", 42),
     },
@@ -91,6 +107,23 @@ def resolve_in_root(root: Path, raw: str) -> Path:
     return path
 
 
+def scoped_output(root: Path, project: str, raw) -> str:
+    """The train output of a project: a bare name goes to models/<project>/<name>, and a
+    path must stay inside models/<project>/ so one project never writes another's models."""
+    text = str(raw or FLAGS["train"]["output"].default).replace("\\", "/")
+    own = f"{MODELS_DIR}/{check_project_id(project)}/"
+    if "/" not in text:
+        text = own + text
+    base = (Path(root).resolve() / own).resolve()
+    try:
+        path = resolve_in_root(root, text)
+    except ValueError:
+        path = None
+    if path is None or not path.is_relative_to(base) or path == base:
+        raise ValueError(f"output must be a model folder under {own}, got {raw!r}")
+    return path.relative_to(Path(root).resolve()).as_posix()
+
+
 def _format(key: str, spec: FlagSpec, value, root: Path) -> str:
     if isinstance(value, bool) or isinstance(value, dict | list):
         raise ValueError(f"{key}: unsupported value {value!r}")
@@ -111,6 +144,8 @@ def _format(key: str, spec: FlagSpec, value, root: Path) -> str:
         if text not in spec.choices:
             raise ValueError(f"{key}: {text!r} is not one of {list(spec.choices)}")
         return text
+    if spec.kind == "name":
+        return check_name(text)
     if spec.kind == "path":
         path = resolve_in_root(root, text)
         return path.relative_to(Path(root).resolve()).as_posix()
@@ -148,6 +183,7 @@ class Job:
     kind: str
     params: dict
     argv: list[str]
+    project: str = DEFAULT_PROJECT
     status: str = "queued"
     returncode: int | None = None
     started_at: str | None = None
@@ -164,6 +200,7 @@ class Job:
         data = {
             "id": self.id,
             "kind": self.kind,
+            "project": self.project,
             "params": self.params,
             "argv": self.argv,
             "status": self.status,
@@ -191,8 +228,11 @@ class JobManager:
         scripts: dict[str, Path] | None = None,
         python: str = sys.executable,
         kill_timeout: float = 5.0,
+        db_path: Path | None = None,
     ):
         self.root = Path(root).resolve()
+        # The database every job reads and writes; None lets the stages pick their default.
+        self.db_path = Path(db_path) if db_path is not None else None
         self.jobs_dir = Path(state_dir) / "jobs"
         # scripts overrides the module of a kind with a script file (used by the tests).
         if scripts:
@@ -219,6 +259,7 @@ class JobManager:
                     kind=meta["kind"],
                     params=meta.get("params", {}),
                     argv=meta.get("argv", []),
+                    project=meta.get("project", DEFAULT_PROJECT),
                     status=meta.get("status", "failed"),
                     returncode=meta.get("returncode"),
                     started_at=meta.get("started_at"),
@@ -253,19 +294,36 @@ class JobManager:
 
     # ---------- lifecycle ----------
 
-    def start(self, kind: str, params: dict) -> dict:
+    def start(self, kind: str, params: dict, project: str = DEFAULT_PROJECT) -> dict:
+        check_project_id(project)
+        if kind == "train" and isinstance(params, dict):
+            params = {**params, "output": scoped_output(self.root, project, params.get("output"))}
         args = build_args(kind, params, self.root)
         argv = [self.python, "-u", *self.targets[kind], *args]
         with self.changed:
-            if any(j.kind == kind and j.status in ACTIVE for j in self._jobs.values()):
-                raise JobConflict(f"a {kind} job is already running")
+            if any(
+                j.kind == kind and j.project == project and j.status in ACTIVE
+                for j in self._jobs.values()
+            ):
+                raise JobConflict(f"a {kind} job is already running in project {project!r}")
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
             job = Job(
-                id=f"{kind}-{stamp}-{secrets.token_hex(3)}", kind=kind, params=params, argv=argv
+                id=f"{kind}-{stamp}-{secrets.token_hex(3)}",
+                kind=kind,
+                params=params,
+                argv=argv,
+                project=project,
             )
             self._jobs[job.id] = job
             self._save(job)
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        env = {
+            **os.environ,
+            "PYTHONUNBUFFERED": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "FALCO_PROJECT": project,
+        }
+        if self.db_path is not None:
+            env["FALCO_DB"] = str(self.db_path)
         try:
             process = subprocess.Popen(
                 argv,
@@ -349,9 +407,14 @@ class JobManager:
 
     # ---------- queries ----------
 
-    def list(self) -> list[dict]:
+    def list(self, project: str | None = None) -> list[dict]:
+        """Newest first; only one project's jobs when project is given."""
         with self.changed:
-            return [job.to_dict(include_events=False) for job in reversed(self._jobs.values())]
+            return [
+                job.to_dict(include_events=False)
+                for job in reversed(self._jobs.values())
+                if project is None or job.project == project
+            ]
 
     def get(self, job_id: str, include_lines: bool = False) -> dict:
         with self.changed:

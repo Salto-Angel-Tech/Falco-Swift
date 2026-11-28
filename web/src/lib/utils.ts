@@ -24,3 +24,9 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
+
+/** Client-side name filter for the card grids: a case-insensitive substring match. */
+export function matchesName(name: string, filter: string): boolean {
+  const needle = filter.trim().toLowerCase();
+  return !needle || name.toLowerCase().includes(needle);
+}

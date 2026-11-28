@@ -1,6 +1,8 @@
 import { CircleAlert, Pencil } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import type { Question } from "@/api/types";
 import { Chip, ChipList } from "@/components/brand/Chip";
+import { Collapse } from "@/components/motion/primitives";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,7 @@ function itemsOf(question: Question): string[] {
 export function QuestionCard({ name, question, clientErrors = [], serverError, onEdit }: QuestionCardProps) {
   const items = itemsOf(question);
   return (
-    <Card className="min-w-0 gap-4 py-5">
+    <Card className="h-full min-w-0 gap-4 py-5">
       <CardHeader className="px-5">
         <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="min-w-0 font-mono text-base font-medium tracking-normal break-all">
@@ -57,19 +59,23 @@ export function QuestionCard({ name, question, clientErrors = [], serverError, o
             ))}
           </ChipList>
         )}
-        {(clientErrors.length > 0 || serverError) && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>
-              <ul className="list-none">
-                {clientErrors.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-                {serverError && <li>Server: {serverError}</li>}
-              </ul>
-            </AlertDescription>
-          </Alert>
-        )}
+        <AnimatePresence initial={false}>
+          {(clientErrors.length > 0 || serverError) && (
+            <Collapse key="errors">
+              <Alert variant="destructive">
+                <CircleAlert />
+                <AlertDescription>
+                  <ul className="list-none">
+                    {clientErrors.map((error) => (
+                      <li key={error}>{error}</li>
+                    ))}
+                    {serverError && <li>Server: {serverError}</li>}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            </Collapse>
+          )}
+        </AnimatePresence>
       </CardContent>
     </Card>
   );

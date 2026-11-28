@@ -281,3 +281,38 @@ def test_build_teacher_openrouter_requires_a_key(monkeypatch):
 
     with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
         build_teacher("openrouter", "m")
+
+
+# ---------- groq ----------
+
+
+def test_build_teacher_groq_uses_groq_endpoint_and_key(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "groq-test-key")
+
+    teacher = build_teacher("groq", "llama-3.3-70b-versatile")
+
+    assert isinstance(teacher, OpenAICompatibleTeacher)
+    assert str(teacher.client.base_url) == teachers.GROQ_BASE_URL
+    assert teacher.client.api_key == "groq-test-key"
+    assert teacher.max_tokens_param == "max_tokens"
+
+
+def test_build_teacher_groq_explicit_key_and_base_url_win(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "from-env")
+
+    teacher = build_teacher("groq", "m", api_key="explicit", base_url="https://proxy.test/v1/")
+
+    assert teacher.client.api_key == "explicit"
+    assert str(teacher.client.base_url) == "https://proxy.test/v1/"
+
+
+def test_build_teacher_groq_requires_a_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    with pytest.raises(SystemExit, match="GROQ_API_KEY"):
+        build_teacher("groq", "m")
+
+
+def test_providers_lists_groq_and_drops_the_typo():
+    assert "groq" in teachers.PROVIDERS
+    assert "grop" not in teachers.PROVIDERS

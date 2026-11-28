@@ -5,18 +5,25 @@ distribution over the question options, ready for train.py.
 
 The teacher can be any model: Claude through the Anthropic API, Gemini through
 Google's API (key in GEMINI_API_KEY), OpenRouter (key in OPENROUTER_API_KEY),
-or anything that speaks the OpenAI Chat Completions protocol (OpenAI, Groq,
-DeepSeek, Ollama, vLLM, LM Studio...). Flags fall back to FALCO_PROVIDER,
+Groq (key in GROQ_API_KEY), or anything that speaks the OpenAI Chat Completions
+protocol (OpenAI, DeepSeek, Ollama, vLLM, LM Studio...). Flags fall back to FALCO_PROVIDER,
 FALCO_MODEL, FALCO_BASE_URL and FALCO_API_KEY_ENV.
 
+Questions, states and labelled rows live in one project (--project, else FALCO_PROJECT,
+else "default"; unset flags fall back to the project's settings) of the SQLite database
+(--db, else FALCO_DB,
+else falco.db); load files into it first with `falco db import`. Generated states are
+kept in a state pool (--generated-pool) so they can be reused.
+
 Examples:
-    falco tag --questions questions.json --generate 200
-    falco tag --questions questions.json --states states.txt --output data.jsonl
-    falco tag --questions questions.json --generate 200 --provider openai --model gpt-5
-    falco tag --questions questions.json --generate 200 --provider openai \\
+    falco db import questions questions.json --name default
+    falco tag --questions default --generate 200
+    falco tag --questions default --states support --dataset default
+    falco tag --questions default --generate 200 --provider openai --model gpt-5
+    falco tag --questions default --generate 200 --provider openai \\
         --base-url http://localhost:11434/v1 --model llama3.1
-    falco tag --questions questions.json --generate 200 --provider gemini
-    falco tag --questions questions.json --generate 200 --provider openrouter \\
+    falco tag --questions default --generate 200 --provider gemini
+    falco tag --questions default --generate 200 --provider openrouter \\
         --model deepseek/deepseek-chat
 """
 
@@ -25,17 +32,21 @@ import json
 import os
 import random
 import re
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 
 from falco.labelling.teachers import PROVIDERS, Teacher, ask, build_teacher
-from falco.questions.schema import normalize_state, options_of, validate_question
+from falco.questions.schema import normalize_state, options_of
+from falco.storage import repository as repo
+from falco.storage.db import connect, resolve_db_path
+from falco.storage.project_args import add_project_flag, parse_with_project
 
 DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5",
     "openai": "gpt-5",
     "gemini": "gemini-3.8-flash",
     "openrouter": "deepseek/deepseek-chat",
+    "groq": "openai/gpt-oss-120b",
 }
 
 EPS = 1e-3
@@ -56,6 +67,40 @@ DIVERSITY_AXES = (
 
 
 # ---------- parsing helpers (LLM independent, easy to unit test) ----------
+
+MESSAGE_KEYS = ("mensaje", "message", "texto", "text", "state", "estado")
+_MESSAGE_PREFIX = re.compile(r"^\s*(?:mensaje|message|texto|text)\s*[:=]\s*", re.IGNORECASE)
+_MESSAGE_FIELD = re.compile(
+    r'"(?:mensaje|message|texto|text|state|estado)"\s*:\s*"((?:[^"\\]|\\.)*)"', re.IGNORECASE
+)
+
+
+def clean_state(text: str, questions: dict) -> str:
+    """The message alone, without the labels a teacher sometimes writes next to it.
+
+    Generators answer with ``{"mensaje": ..., "urgente": 0.9}`` objects or append
+    ``| urgente:0.9 | categoria:{...}``. Training on those teaches the student to read
+    the leaked answers instead of the message, so everything from the first
+    ``<question name>:`` (or ``=``) on is dropped.
+    """
+    text = text.strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            match = _MESSAGE_FIELD.search(text)
+            data = {"mensaje": json.loads(f'"{match.group(1)}"')} if match else None
+        if isinstance(data, dict):
+            message = next((data[k] for k in MESSAGE_KEYS if isinstance(data.get(k), str)), None)
+            if message is not None:
+                text = message.strip()
+    text = _MESSAGE_PREFIX.sub("", text)
+    names = "|".join(re.escape(name) for name in sorted(questions, key=len, reverse=True))
+    if names:
+        leak = re.search(rf"[\s|,;(\[]*\b(?:{names})\b\s*[:=]", text, re.IGNORECASE)
+        if leak:
+            text = text[: leak.start()]
+    return text.strip().strip('"').strip()
 
 
 def extract_json(text: str):
@@ -146,11 +191,14 @@ def generate_states(
             "Vary length, tone (formal, informal, with typos) and clarity (obvious, ambiguous "
             "and misleading cases). Include some that fit no category well. Make sure you cover "
             f"every possible answer of these questions:\n{describe_questions(questions)}\n\n"
+            "Each string is ONLY the customer's message: never include question names, "
+            "answers, probabilities or JSON objects inside it.\n"
             "Reply ONLY with a JSON array of strings, nothing else."
         )
         try:
             batch = extract_json(ask(teacher, prompt, GENERATE_MAX_TOKENS))
-            fresh = [s.strip() for s in batch if isinstance(s, str) and s.strip()]
+            cleaned = (clean_state(s, questions) for s in batch if isinstance(s, str))
+            fresh = [s for s in cleaned if s]
         except Exception as error:
             failures += 1
             print(f"  batch discarded ({failures}/{max_failures}): {error}")
@@ -199,32 +247,7 @@ def label_state(teacher: Teacher, questions: dict, state: str) -> list[dict]:
     return rows
 
 
-# ---------- input / resume ----------
-
-
-def read_states(path: str) -> list[str]:
-    text = Path(path).read_text(encoding="utf-8")
-    if path.endswith(".jsonl"):
-        return [
-            normalize_state(json.loads(line)["state"]) for line in text.splitlines() if line.strip()
-        ]
-    return [normalize_state(line) for line in text.splitlines() if line.strip()]
-
-
-def load_done(path: Path) -> dict[str, set[str]]:
-    """Question names already labelled per state, so an interrupted run resumes exactly."""
-    done: dict[str, set[str]] = {}
-    if not path.exists():
-        return done
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue  # half-written line from a killed run
-        done.setdefault(row["state"], set()).add(row["question"])
-    return done
+# ---------- resume ----------
 
 
 def pending_work(
@@ -239,23 +262,62 @@ def pending_work(
     return work
 
 
+def label_into(
+    conn: sqlite3.Connection,
+    project: str,
+    teacher: Teacher,
+    questions: dict,
+    states: list[str],
+    dataset: str,
+    threads: int = 4,
+) -> tuple[int, int]:
+    """Label the (state, question) pairs not yet in the dataset. Returns (ok, failed) states.
+
+    Teacher calls run on a thread pool; rows are written by this thread only, one
+    transaction per state, so a killed run loses at most the states in flight.
+    """
+    done = repo.done_pairs(conn, project, dataset)
+    work = pending_work([normalize_state(s) for s in states], questions, done)
+    print(f"Labelling {len(work)} states ({len(done)} already in dataset {dataset})...")
+
+    ok = failed = 0
+    with ThreadPoolExecutor(threads) as pool:
+        futures = [pool.submit(label_state, teacher, missing, state) for state, missing in work]
+        for future in as_completed(futures):
+            try:
+                repo.add_samples(conn, project, dataset, future.result())
+                ok += 1
+            except Exception as error:
+                failed += 1
+                print(f"  failed: {type(error).__name__}: {error}")
+            if (ok + failed) % 50 == 0:
+                print(f"  {ok + failed}/{len(work)}")
+    print(f"Done: {ok} states labelled, {failed} failed -> dataset {dataset}")
+    return ok, failed
+
+
 def main(argv: list[str] | None = None):
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--questions", required=True, help="JSON file with the questions")
-    ap.add_argument("--states", help=".txt file (one per line) or .jsonl with a 'state' field")
+    ap.add_argument("--db", help="SQLite database (default: FALCO_DB or falco.db)")
+    add_project_flag(ap)
+    ap.add_argument("--questions", default=repo.DEFAULT_NAME, help="question set to ask")
+    ap.add_argument("--states", help="state pool to label (see `falco db import states`)")
     ap.add_argument(
         "--generate", type=int, default=0, help="number of synthetic states to generate"
     )
+    ap.add_argument(
+        "--generated-pool", default="generated", help="state pool that keeps generated states"
+    )
     ap.add_argument("--domain", default="customer messages sent to a support team")
-    ap.add_argument("--output", default="data.jsonl")
+    ap.add_argument("--dataset", default=repo.DEFAULT_NAME, help="dataset that gets the rows")
     ap.add_argument(
         "--provider",
         choices=PROVIDERS,
         default=os.environ.get("FALCO_PROVIDER", "anthropic"),
         help=(
-            "teacher API: anthropic, gemini, openrouter, or openai for any OpenAI "
+            "teacher API: anthropic, gemini, openrouter, groq, or openai for any OpenAI "
             "compatible endpoint"
         ),
     )
@@ -281,7 +343,14 @@ def main(argv: list[str] | None = None):
     )
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--max-retries", type=int, default=3, help="SDK level retries per request")
-    args = ap.parse_args(argv)
+    args = parse_with_project(ap, argv)
+
+    try:
+        for name in (args.questions, args.dataset, args.generated_pool, args.states):
+            if name is not None:
+                repo.check_name(name)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
 
     api_key = None
     if args.api_key_env:
@@ -298,42 +367,24 @@ def main(argv: list[str] | None = None):
         max_retries=args.max_retries,
     )
 
-    questions = json.loads(Path(args.questions).read_text(encoding="utf-8"))
-    for name, question in questions.items():
-        validate_question(name, question)
+    with connect(resolve_db_path(args.db)) as conn:
+        questions = repo.load_question_set(conn, args.project, args.questions)
+        if not questions:
+            raise SystemExit(
+                f"unknown question set {args.questions!r}: "
+                "import one with `falco db import questions <file> --name <set>`"
+            )
 
-    states = read_states(args.states) if args.states else []
-    if args.generate:
-        print(f"Generating {args.generate} synthetic states...")
-        fresh = generate_states(teacher, questions, args.domain, args.generate)
-        with open("generated_states.txt", "a", encoding="utf-8") as f:  # keep them for reuse
-            f.write("".join(s.replace("\n", " ") + "\n" for s in fresh))
-        states += fresh
-    if not states:
-        raise SystemExit("no states: use --states and/or --generate")
+        states = repo.load_states(conn, args.project, args.states) if args.states else []
+        if args.generate:
+            print(f"Generating {args.generate} synthetic states...")
+            fresh = generate_states(teacher, questions, args.domain, args.generate)
+            repo.add_states(conn, args.project, args.generated_pool, fresh, source="generated")
+            states += fresh
+        if not states:
+            raise SystemExit("no states: use --states and/or --generate")
 
-    output = Path(args.output)
-    done = load_done(output)
-    work = pending_work(states, questions, done)
-    print(f"Labelling {len(work)} states ({len(done)} already in {output})...")
-
-    ok = failed = 0
-    with output.open("a", encoding="utf-8") as f, ThreadPoolExecutor(args.threads) as pool:
-        futures = {
-            pool.submit(label_state, teacher, missing, state): state for state, missing in work
-        }
-        for future in as_completed(futures):
-            try:
-                for row in future.result():
-                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
-                f.flush()
-                ok += 1
-            except Exception as error:
-                failed += 1
-                print(f"  failed: {type(error).__name__}: {error}")
-            if (ok + failed) % 50 == 0:
-                print(f"  {ok + failed}/{len(work)}")
-    print(f"Done: {ok} states labelled, {failed} failed -> {output}")
+        label_into(conn, args.project, teacher, questions, states, args.dataset, args.threads)
 
 
 if __name__ == "__main__":

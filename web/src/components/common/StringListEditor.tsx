@@ -1,6 +1,9 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { m } from "motion/react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { collapse } from "@/lib/motion";
 
 interface StringListEditorProps {
   label: string;
@@ -22,11 +25,24 @@ export function StringListEditor({ label, items, ordered = false, onChange }: St
     onChange(next);
   };
 
+  // Rows are keyed by index, so only additions animate: an exit animation would collapse
+  // the last row instead of the removed one. Rows present on first render stay still.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+  }, []);
+
   return (
     <div className="flex flex-col gap-2" role="group" aria-label={label}>
       <span className="text-[13px] font-medium text-muted-foreground capitalize">{label}</span>
       {items.map((item, index) => (
-        <div className="flex items-center gap-1.5" key={index}>
+        <m.div
+          className="flex items-center gap-1.5"
+          key={index}
+          variants={collapse}
+          initial={mounted.current ? "hidden" : false}
+          animate="visible"
+        >
           {ordered && (
             <span className="w-5 shrink-0 text-center font-mono text-caption text-text-3">{index}</span>
           )}
@@ -66,7 +82,7 @@ export function StringListEditor({ label, items, ordered = false, onChange }: St
           >
             <X />
           </Button>
-        </div>
+        </m.div>
       ))}
       <div>
         <Button variant="outline" size="sm" onClick={() => onChange([...items, ""])}>

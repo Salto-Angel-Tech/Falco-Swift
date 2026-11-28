@@ -20,6 +20,9 @@ build/
 *.code-workspace
 
 # Data and trained models
+*.db
+*.db-wal
+*.db-shm
 data.jsonl
 *.jsonl
 generated_states.txt
@@ -31,5 +34,18 @@ pruebas/
 
 # Falco Studio
 .falco_studio/
+# Model store: fetched model cache and scratch folders of s3 training
+.falco_cache/
+.falco_tmp/
 node_modules/
 web/dist/
+
+# Trained model folders (published to MinIO / the Hugging Face Hub, never to git)
+/models/
+*.db.bak-*
+*.db.backup-*
+
+# Local tooling and scratch
+/.codegraph/
+.coverage
+/.e2e/

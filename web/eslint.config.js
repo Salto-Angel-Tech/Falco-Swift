@@ -13,6 +13,15 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      // Native dialogs block the page and ignore the design: use useConfirm / toasts instead.
+      "no-alert": "error",
+      "no-restricted-globals": [
+        "error",
+        ...["alert", "confirm", "prompt"].map((name) => ({
+          name,
+          message: "Use the in-app dialog (useConfirm) or a toast instead of a native browser dialog.",
+        })),
+      ],
     },
   },
 );

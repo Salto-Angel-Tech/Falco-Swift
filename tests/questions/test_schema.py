@@ -32,6 +32,21 @@ def test_validate_question_rejects_invalid_questions(question):
         validate_question("q", question)
 
 
+@pytest.mark.parametrize(
+    ("question_type", "field", "values"),
+    [
+        ("choice", "options", ["a", "b", "a"]),
+        ("score", "levels", ["low", "high", "low"]),
+        ("choice", "options", [1, "1"]),  # the model sees both as the text "1"
+    ],
+)
+def test_validate_question_rejects_duplicate_options(question_type, field, values):
+    question = {"type": question_type, "instructions": "x", field: values}
+
+    with pytest.raises(ValueError, match="duplicate"):
+        validate_question("q", question)
+
+
 def test_options_of_noul_is_the_fixed_spanish_pair():
     assert options_of({"type": "noul", "instructions": "x"}) == ["sí", "no"]
 

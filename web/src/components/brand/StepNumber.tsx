@@ -15,7 +15,7 @@ export function StepNumber({ n, className }: { n: number; className?: string }) 
 }
 
 /**
- * Gradient line joining consecutive steps: vertical on small screens, horizontal (to the
+ * Hairline joining consecutive steps: vertical on small screens, horizontal (to the
  * next column) from `lg` up. Place it inside a `relative` step.
  */
 export function StepConnector({ className }: { className?: string }) {
@@ -23,8 +23,8 @@ export function StepConnector({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute top-[48px] -bottom-8 left-[20px] w-px bg-gradient-to-b from-primary/40 to-surface-high",
-        "lg:top-[20px] lg:right-[-28px] lg:bottom-auto lg:left-[52px] lg:h-px lg:w-auto lg:bg-gradient-to-r",
+        "pointer-events-none absolute top-[48px] -bottom-8 left-[20px] w-px bg-border",
+        "lg:top-[20px] lg:right-[-28px] lg:bottom-auto lg:left-[52px] lg:h-px lg:w-auto",
         className,
       )}
     />

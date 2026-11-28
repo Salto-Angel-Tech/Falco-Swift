@@ -14,6 +14,11 @@ def validate_question(name: str, question: dict) -> None:
         raise ValueError(f"{name} is not a valid choice")
     if question_type == "score" and len(question.get("levels", [])) < 2:
         raise ValueError(f"{name} is not a valid score")
+    options = options_of(question)
+    if len(set(options)) != len(options):
+        # Results are keyed by option text, so a repeated option would silently lose
+        # its probability.
+        raise ValueError(f"{name} has duplicate options: {options}")
 
 
 def options_of(question: dict) -> list[str]:
@@ -28,6 +33,8 @@ def options_of(question: dict) -> list[str]:
 
 
 def text_question(question_type: str, instructions: str, option: str) -> str:
+    # These tags (typo in "Afirmation" included) are part of the input every trained
+    # model saw. Changing them changes what the model reads: retrain after any edit.
     tag = {"noul": "Afirmation", "choice": "Question", "score": "Score"}[question_type]
     return f"{tag} : {instructions}: {option}"
 
