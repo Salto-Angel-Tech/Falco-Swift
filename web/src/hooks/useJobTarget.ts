@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { JobKind, Meta, ParamValue } from "../api/types";
-import { useJobs, useMeta } from "./queries";
+import { useMeta } from "./queries";
 
 type Seed = (values: Record<string, ParamValue>, meta: Meta) => Record<string, ParamValue>;
 
@@ -20,12 +20,4 @@ export function useParamValues(kind: JobKind, seed?: Seed) {
     setValues((current) => ({ ...(current ?? {}), [key]: value }));
 
   return { meta, values: values ?? {}, ready: values !== null, set, setValues };
-}
-
-/** The job to show on a page: the one just started, else the newest job of that kind. */
-export function useJobTarget(kind: JobKind) {
-  const jobs = useJobs();
-  const [startedId, setStartedId] = useState<string | null>(null);
-  const latest = jobs.data?.find((job) => job.kind === kind);
-  return { jobId: startedId ?? latest?.id ?? null, setStartedId, jobs };
 }

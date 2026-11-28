@@ -1,3 +1,4 @@
+import { m } from "motion/react";
 import { NavLink, useLocation } from "react-router-dom";
 import { FalcoLockup } from "@/components/brand/FalcoLockup";
 import { isCurrent, NAV_GROUPS } from "@/components/layout/nav";
@@ -14,15 +15,16 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { SPRING } from "@/lib/motion";
 
 export function AppSidebar() {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
   return (
-    <Sidebar className="border-r-0 shadow-card md:shadow-[1px_0_8px_rgba(0,0,0,0.04)]">
-      <SidebarHeader className="h-14 justify-center px-4 py-0">
+    <Sidebar variant="sidebar" className="border-sidebar-border">
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-4 py-0">
         <NavLink to="/" aria-label="Falco Studio home" onClick={() => setOpenMobile(false)}>
-          <FalcoLockup suffix="by Salto Ángel" />
+          <FalcoLockup animated suffix="by Salto Ángel" />
         </NavLink>
       </SidebarHeader>
       <SidebarContent className="px-2 pt-2">
@@ -35,10 +37,20 @@ export function AppSidebar() {
                   const active = isCurrent(pathname, item.to);
                   return (
                     <SidebarMenuItem key={item.to}>
+                      {active && (
+                        // One shared layoutId: the highlight slides to the new page instead
+                        // of blinking from one item to the other.
+                        <m.span
+                          data-slot="nav-indicator"
+                          layoutId="sidebar-active"
+                          transition={SPRING}
+                          className="absolute inset-0 rounded-md bg-brand-tint"
+                        />
+                      )}
                       <SidebarMenuButton
                         asChild
                         isActive={active}
-                        className="h-auto rounded-md px-2 py-1.5 text-body text-muted-foreground hover:bg-surface-high hover:text-foreground data-[active=true]:bg-brand-tint data-[active=true]:font-semibold data-[active=true]:text-primary [&>svg]:size-[18px]"
+                        className="relative h-auto rounded-md px-2 py-1.5 text-body text-muted-foreground hover:bg-surface-high hover:text-foreground data-[active=true]:bg-transparent data-[active=true]:font-semibold data-[active=true]:text-primary data-[active=true]:hover:bg-transparent [&>svg]:size-[18px]"
                       >
                         <NavLink to={item.to} end={item.to === "/"} onClick={() => setOpenMobile(false)}>
                           <item.icon />

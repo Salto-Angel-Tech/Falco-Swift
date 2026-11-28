@@ -2,15 +2,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Job, JobKind, ParamValue, QuestionsMap } from "../api/types";
 
+/** The name every dataset kind uses unless the user picks another one. */
+export const DEFAULT_NAME = "default";
+
 export const keys = {
   meta: ["meta"] as const,
-  questions: (path: string) => ["questions", path] as const,
-  data: (path: string) => ["data", path] as const,
+  datasets: ["datasets"] as const,
+  datasetSummaries: ["datasets", "summary"] as const,
+  questions: (set: string) => ["questions", set] as const,
+  data: (dataset: string) => ["data", dataset] as const,
   jobs: ["jobs"] as const,
   job: (id: string) => ["jobs", id] as const,
   models: ["models"] as const,
   activeModel: ["models", "active"] as const,
-  cases: (dir: string) => ["cases", dir] as const,
+  cases: (set: string) => ["cases", set] as const,
 };
 
 const ACTIVE = ["queued", "running"];
@@ -21,20 +26,37 @@ export function useMeta() {
   return useQuery({ queryKey: keys.meta, queryFn: api.meta, staleTime: Infinity });
 }
 
-export function useQuestions(path: string) {
-  return useQuery({ queryKey: keys.questions(path), queryFn: () => api.questions(path), retry: false });
+/** Dataset names per kind, for the name pickers. */
+export function useDatasetNames() {
+  return useQuery({ queryKey: keys.datasets, queryFn: api.datasets });
 }
 
-export function useSaveQuestions(path: string) {
+/** The counts of every labelled dataset, for the dataset cards (one request for all). */
+export function useDatasetSummaries() {
+  return useQuery({ queryKey: keys.datasetSummaries, queryFn: api.datasetSummaries });
+}
+
+export function useQuestions(set: string) {
+  return useQuery({ queryKey: keys.questions(set), queryFn: () => api.questions(set), retry: false });
+}
+
+export function useSaveQuestions(set: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (questions: QuestionsMap) => api.saveQuestions(path, questions),
-    onSuccess: (data) => client.setQueryData(keys.questions(path), data),
+    mutationFn: (questions: QuestionsMap) => api.saveQuestions(set, questions),
+    onSuccess: (data) => {
+      client.setQueryData(keys.questions(set), data);
+      client.invalidateQueries({ queryKey: keys.datasets });
+    },
   });
 }
 
-export function useDataSummary(path: string) {
-  return useQuery({ queryKey: keys.data(path), queryFn: () => api.data(path), enabled: !!path });
+export function useDataSummary(dataset: string) {
+  return useQuery({
+    queryKey: keys.data(dataset),
+    queryFn: () => api.data(dataset),
+    enabled: !!dataset,
+  });
 }
 
 /** Job history; polls while any job is active so badges and warnings stay current. */
@@ -42,6 +64,16 @@ export function useJobs() {
   return useQuery({
     queryKey: keys.jobs,
     queryFn: api.jobs,
+    refetchInterval: (query) => (query.state.data?.some(isActive) ? 3000 : 15000),
+  });
+}
+
+/** Training runs only, newest first; shares the job history query and its polling. */
+export function useTrainJobs() {
+  return useQuery({
+    queryKey: keys.jobs,
+    queryFn: api.jobs,
+    select: (jobs: Job[]) => jobs.filter((job) => job.kind === "train"),
     refetchInterval: (query) => (query.state.data?.some(isActive) ? 3000 : 15000),
   });
 }
@@ -91,6 +123,14 @@ export function useLoadModel() {
   });
 }
 
+export function useDeleteModel() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.deleteModel(name),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.models }),
+  });
+}
+
 export function useDecide() {
   return useMutation({
     mutationFn: ({ state, questions }: { state: unknown; questions: QuestionsMap }) =>
@@ -98,30 +138,43 @@ export function useDecide() {
   });
 }
 
-export function useCases(dir: string) {
-  return useQuery({ queryKey: keys.cases(dir), queryFn: () => api.cases(dir) });
+export function useCases(set: string) {
+  return useQuery({ queryKey: keys.cases(set), queryFn: () => api.cases(set), enabled: !!set });
 }
 
-export function usePutCase(dir: string) {
+export function usePutCase(set: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ name, id, state }: { name: string; id: string | null; state: unknown }) =>
-      api.putCase(dir, name, { id, state }),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.cases(dir) }),
+      api.putCase(set, name, { id, state }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.cases(set) });
+      client.invalidateQueries({ queryKey: keys.datasets });
+    },
   });
 }
 
-export function useDeleteCase(dir: string) {
+export function useDeleteCase(set: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.deleteCase(dir, name),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.cases(dir) }),
+    mutationFn: (name: string) => api.deleteCase(set, name),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.cases(set) });
+      client.invalidateQueries({ queryKey: keys.datasets });
+    },
   });
 }
 
 export function useEvaluate() {
   return useMutation({
-    mutationFn: ({ dir, questionsPath }: { dir: string; questionsPath: string }) =>
-      api.evaluate(dir, questionsPath),
+    mutationFn: ({
+      casesSet,
+      questionSet,
+      caseNames,
+    }: {
+      casesSet: string;
+      questionSet: string;
+      caseNames?: string[];
+    }) => api.evaluate(casesSet, questionSet, caseNames),
   });
 }

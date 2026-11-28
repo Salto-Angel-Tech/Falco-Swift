@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { ParamValue } from "@/api/types";
+import type { ModelKind, ParamValue } from "@/api/types";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -10,12 +10,21 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Field } from "./Field";
+import { ModelPicker } from "./ModelPicker";
+import { NameInput, nameError } from "./NameInput";
 
 export interface FieldSpec {
   key: string;
   label: string;
-  kind: "text" | "number" | "select";
+  /**
+   * "name" is a dataset name picker: existing `suggestions` or a new name. "model" is a
+   * searchable select over the model catalog of `modelKind` (and `provider`).
+   */
+  kind: "text" | "number" | "select" | "name" | "model";
+  modelKind?: ModelKind;
+  provider?: string;
   options?: { value: string; label: string }[];
+  suggestions?: string[];
   hint?: string;
   placeholder?: string;
   wide?: boolean;
@@ -45,6 +54,7 @@ export function ParamForm({ fields, values, disabled, onChange }: ParamFormProps
             key={field.key}
             label={field.label}
             hint={field.hint}
+            error={field.kind === "name" ? nameError(value) : undefined}
             className={cn(field.wide && "sm:col-span-2 xl:col-span-3")}
             htmlFor={field.kind === "select" ? `${formId}-${field.key}` : undefined}
           >
@@ -65,6 +75,22 @@ export function ParamForm({ fields, values, disabled, onChange }: ParamFormProps
                   ))}
                 </SelectContent>
               </Select>
+            ) : field.kind === "model" ? (
+              <ModelPicker
+                kind={field.modelKind ?? "chat"}
+                provider={field.provider}
+                value={value}
+                disabled={disabled}
+                onChange={(next) => onChange(field.key, next)}
+              />
+            ) : field.kind === "name" ? (
+              <NameInput
+                value={value}
+                suggestions={field.suggestions}
+                placeholder={field.placeholder}
+                disabled={disabled}
+                onChange={(e) => onChange(field.key, e.target.value)}
+              />
             ) : (
               <Input
                 type={field.kind === "number" ? "number" : "text"}

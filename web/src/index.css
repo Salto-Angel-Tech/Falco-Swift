@@ -1,16 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Self-hosted fonts (no external CDN): Inter for UI text, JetBrains Mono for code and stats. */
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/inter/700.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
-@import "@fontsource/jetbrains-mono/600.css";
+/* Self-hosted variable fonts (no external CDN): Google Sans Flex for UI text, Google Sans
+   Code for code and stats. */
+@import "@fontsource-variable/google-sans-flex/index.css";
+@import "@fontsource-variable/google-sans-code/index.css";
 
-/* Light "console" theme by default; the dark equivalents apply under a `.dark` ancestor. */
+/* Dark is the default theme (`.dark` on <html>, set by useTheme and the no-flash script in
+   index.html); the light values below apply when the class is absent. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -23,8 +20,9 @@
   --surface-container-high: #e9ecef;
   --surface-container-highest: #e2e2e2;
   --text-primary: #0f172a;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
+  /* Darkened so muted copy keeps >= 4.5:1 over glass at the brightest point of the backdrop. */
+  --text-secondary: #556377;
+  --text-muted: #5f6f84;
   --line: #e2e8f0;
 
   --brand: #004532;
@@ -49,9 +47,24 @@
 
   --code: #0f172a;
   --code-foreground: #f3f4f3;
-  --shadow-soft: 0 1px 8px rgba(0, 0, 0, 0.04);
+  /* Only floating layers (overlays, canvas panels) cast a shadow; cards use a hairline. */
+  --shadow-soft: 0 12px 32px -12px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06);
 
-  --radius: 4px;
+  /* ----- Glass surfaces ----- */
+  --glass-bg: rgb(255 255 255 / 0.6);
+  --glass-bg-strong: rgb(255 255 255 / 0.8);
+  --glass-bg-subtle: rgb(255 255 255 / 0.55);
+  /* Opaque stand-in when backdrop-filter is unsupported or transparency is reduced. */
+  --glass-fallback: #ffffff;
+  --glass-border: rgb(15 23 42 / 0.08);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  --glass-blur: 16px;
+  --glass-blur-strong: 24px;
+  --glass-blur-subtle: 10px;
+
+  /* ----- Ambient backdrop ----- */
+
+  --radius: 6px;
 
   /* ----- shadcn semantic tokens ----- */
   --background: #f9f9f8;
@@ -74,7 +87,7 @@
   --info: var(--secondary-tone);
   --border: var(--line);
   --input: var(--line);
-  --ring: var(--brand-hover);
+  --ring: #475569;
 
   --chart-1: #004532;
   --chart-2: #047857;
@@ -82,28 +95,28 @@
   --chart-4: #515f74;
   --chart-5: #d97706;
 
-  --sidebar: var(--surface-bright);
+  --sidebar: var(--glass-bg);
   --sidebar-foreground: var(--text-secondary);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: var(--surface-container-high);
   --sidebar-accent-foreground: var(--text-primary);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--brand-hover);
+  --sidebar-border: var(--glass-border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
   color-scheme: dark;
 
-  --surface-bright: #151b24;
-  --surface-container-low: #11161e;
+  --surface-bright: #12171f;
+  --surface-container-low: #0f141a;
   --surface-container: #1a212b;
   --surface-container-high: #232b37;
   --surface-container-highest: #2e3744;
   --text-primary: #e8edf3;
-  --text-secondary: #9aa8ba;
-  --text-muted: #6b7a8f;
-  --line: #273140;
+  --text-secondary: #a3b0c2;
+  --text-muted: #8b98ad;
+  --line: #242d3a;
 
   --brand: #34d399;
   --brand-hover: #6ee7b7;
@@ -127,29 +140,41 @@
 
   --code: #0a0e14;
   --code-foreground: #e8edf3;
-  --shadow-soft: 0 1px 8px rgba(0, 0, 0, 0.3);
+  --shadow-soft: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
 
-  --background: #0d1117;
+  --glass-bg: rgb(255 255 255 / 0.045);
+  --glass-bg-strong: rgb(20 26 35 / 0.72);
+  --glass-bg-subtle: rgb(255 255 255 / 0.035);
+  --glass-fallback: #12171f;
+  --glass-border: rgb(255 255 255 / 0.1);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --ring: #94a3b8;
+
+
+  --background: #0b0f14;
   --primary-foreground: #04150f;
 }
 
 @theme inline {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Google Sans Flex Variable", ui-sans-serif, system-ui, sans-serif;
   /* Headings use the UI font; kept as an alias so existing `font-display` classes still work. */
-  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Google Sans Flex Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Google Sans Code Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --ease-brand: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 4px;
+  /* 6px for controls (rounded-md), 8px for cards and panels (rounded-lg / rounded-xl). */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-xl: 8px;
 
-  --shadow-card: var(--shadow-soft);
+  /* Cards get a hairline instead of a drop shadow; floating layers use shadow-float. */
+  --shadow-card: 0 0 0 1px var(--glass-border);
+  --shadow-float: var(--shadow-soft);
 
   /* Type scale */
-  --text-body: 13.5px;
+  --text-body: 14px;
   --text-body--line-height: 20px;
   --text-caption: 12px;
   --text-caption--line-height: 16px;
@@ -233,17 +258,22 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Only <html> is opaque. A background on <body> would paint over the fixed -z-10 AppBackdrop,
+     leaving the glass nothing to blur. */
+  html {
+    @apply bg-background;
+  }
   html,
   body {
-    @apply bg-background text-body text-foreground font-sans antialiased;
+    @apply text-body text-foreground font-sans antialiased;
     overflow-x: hidden;
   }
   h1,
   h2,
   h3,
   h4 {
-    @apply font-sans font-semibold text-foreground;
-    letter-spacing: -0.01em;
+    @apply font-sans font-medium text-foreground;
+    letter-spacing: -0.02em;
   }
   ::selection {
     background: var(--brand-tint);
@@ -263,4 +293,188 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
+}
+
+/*
+ * ----- Glass surfaces -----
+ * glass: structural chrome (header, sidebar, canvas panels and nodes).
+ * glass-strong: overlays (dialogs, sheets, menus, tooltips).
+ * glass-subtle: cards in a grid.
+ * glass-fill: only the tint and blur, for elements that draw their edge with `ring-*`
+ *   (canvas nodes), since `glass` sets box-shadow and would fight the ring.
+ * The first three set background, border colour and top highlight; add `border` (or
+ * `border-b`) for the hairline. Never nest one inside another: see the rule below.
+ */
+@utility glass {
+  background-color: var(--glass-bg);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-fallback);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-strong {
+  background-color: var(--glass-bg-strong);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--shadow-soft);
+  -webkit-backdrop-filter: blur(var(--glass-blur-strong)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur-strong)) saturate(150%);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-fallback);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-subtle {
+  background-color: var(--glass-bg-subtle);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur-subtle)) saturate(130%);
+  backdrop-filter: blur(var(--glass-blur-subtle)) saturate(130%);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-fallback);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-fill {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur-subtle)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur-subtle)) saturate(140%);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-fallback);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Blur inside blur looks muddy and costs GPU time: a glass surface nested in another keeps its
+   tint but drops its own backdrop-filter. Unlayered so it wins over the utilities above. */
+:is(.glass, .glass-strong, .glass-subtle) :is(.glass, .glass-strong, .glass-subtle, .glass-fill),
+:is(.glass, .glass-strong, .glass-subtle) .adk-flow :is(.react-flow__controls, .react-flow__minimap) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ----- React Flow canvas (Graph page), themed with the console tokens ----- */
+.adk-flow {
+  /* Transparent so the ambient backdrop shows through; the dots stay faint. */
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: color-mix(in srgb, var(--text-muted) 35%, transparent);
+  --xy-edge-stroke: var(--text-muted);
+  --xy-edge-stroke-selected: var(--brand-hover);
+  --xy-edge-stroke-width: 1.5;
+  --xy-connectionline-stroke: var(--brand-hover);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-edge-label-background-color: var(--surface-bright);
+  --xy-edge-label-color: var(--warning-text);
+  --xy-minimap-background-color: var(--glass-bg);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--surface-container-high) 60%, transparent);
+  --xy-minimap-node-background-color: var(--surface-container-highest);
+  --xy-controls-button-background-color: transparent;
+  --xy-controls-button-background-color-hover: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  --xy-controls-button-color: var(--text-primary);
+  --xy-controls-button-color-hover: var(--text-primary);
+  --xy-controls-button-border-color: var(--glass-border);
+  --xy-controls-box-shadow: var(--shadow-soft);
+  --xy-selection-background-color: var(--brand-tint);
+  --xy-selection-border: 1px dotted var(--brand-hover);
+}
+
+/* Controls and MiniMap float over the canvas as small glass panels. */
+.adk-flow .react-flow__controls,
+.adk-flow .react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background-color: var(--glass-bg);
+  box-shadow: var(--glass-highlight), var(--shadow-soft);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .adk-flow .react-flow__controls,
+  .adk-flow .react-flow__minimap {
+    background-color: var(--glass-fallback);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .adk-flow .react-flow__controls,
+  .adk-flow .react-flow__minimap {
+    background-color: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.adk-flow .react-flow__edge.adk-edge-fallback .react-flow__edge-path {
+  stroke: var(--warning-tone);
+  stroke-dasharray: 6 4;
+}
+
+.adk-flow .react-flow__edge.adk-edge-active .react-flow__edge-path {
+  stroke: var(--brand);
+  stroke-width: 2.5;
+}
+
+.adk-flow .react-flow__edge.adk-edge-dim {
+  opacity: 0.4;
+}
+
+.adk-flow .react-flow__edge-textbg {
+  rx: 2px;
+}
+
+.adk-flow .react-flow__edge-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.adk-flow .react-flow__node:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Our "input" node type collides with React Flow's built-in input node, whose default
+   styles paint a white box behind the glass card. The card draws itself, so reset them. */
+.adk-flow .react-flow__node-input {
+  padding: 0;
+  width: auto;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+
+.adk-flow .react-flow__node-input.selectable:hover,
+.adk-flow .react-flow__node-input.selectable.selected,
+.adk-flow .react-flow__node-input.selectable:focus {
+  box-shadow: none;
 }

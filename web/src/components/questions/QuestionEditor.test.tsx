@@ -37,12 +37,21 @@ describe("QuestionEditor", () => {
     expect(screen.getByText("Instructions are required.")).toBeInTheDocument();
   });
 
-  it("switches to score and shows the levels editor", async () => {
+  it("shows the question types as cards with a mini example each", () => {
+    setup({ type: "noul", instructions: "x" });
+    const types = screen.getByRole("radiogroup", { name: "Type" });
+    expect(screen.getByRole("radio", { name: /yes \/ no/i })).toHaveAttribute("aria-checked", "true");
+    expect(types).toHaveTextContent(/The customer is angry/);
+    expect(types).toHaveTextContent(/billing · tech · sales/);
+    expect(types).toHaveTextContent(/low < medium < high/);
+  });
+
+  it("switches to score and shows the levels editor with a hint", async () => {
     const { user } = setup({ type: "noul", instructions: "x" });
-    await user.click(screen.getByLabelText("Type"));
-    await user.click(await screen.findByRole("option", { name: "score" }));
+    await user.click(screen.getByRole("radio", { name: /scale/i }));
     expect(screen.getByRole("group", { name: "levels" })).toBeInTheDocument();
     expect(screen.getByText("Levels cannot be blank.")).toBeInTheDocument();
+    expect(screen.getByText(/lowest first/i)).toBeInTheDocument();
   });
 
   it("shows the server error for this question", () => {

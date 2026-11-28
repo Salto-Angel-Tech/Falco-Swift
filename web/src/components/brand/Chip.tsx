@@ -10,7 +10,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-sm bg-card px-2 py-0.5 font-mono text-code-sm break-all text-muted-foreground shadow-sm",
+        "inline-flex max-w-full items-center gap-1.5 rounded-sm bg-surface-container px-2 py-0.5 font-mono text-code-sm break-all text-muted-foreground",
         active && "bg-brand-tint font-semibold text-primary",
         className,
       )}

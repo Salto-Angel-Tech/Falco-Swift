@@ -1,6 +1,8 @@
 import { Ban, CircleCheck, CircleX, Clock, LoaderCircle, type LucideIcon } from "lucide-react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { JobStatus } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
+import { pop, presence } from "@/lib/motion";
 
 const VARIANTS = {
   queued: "info",
@@ -18,12 +20,26 @@ const ICONS: Record<JobStatus, LucideIcon> = {
   cancelled: Ban,
 };
 
+/** A soft breathing loop that marks work in progress. */
+const BREATHE = { opacity: [1, 0.7, 1], transition: { duration: 1.6, repeat: Infinity } };
+
+/** Job status pill. A new status pops in over the old one; "running" gently breathes. */
 export function StatusBadge({ status }: { status: JobStatus }) {
   const Icon = ICONS[status];
+  const reduce = useReducedMotion();
   return (
-    <Badge variant={VARIANTS[status]}>
-      <Icon aria-hidden="true" className={status === "running" ? "animate-spin" : undefined} />
-      {status}
-    </Badge>
+    <AnimatePresence mode="popLayout" initial={false}>
+      <m.span key={status} variants={pop} {...presence} className="inline-flex">
+        <m.span
+          className="inline-flex"
+          animate={status === "running" && !reduce ? BREATHE : { opacity: 1 }}
+        >
+          <Badge variant={VARIANTS[status]}>
+            <Icon aria-hidden="true" className={status === "running" ? "animate-spin" : undefined} />
+            {status}
+          </Badge>
+        </m.span>
+      </m.span>
+    </AnimatePresence>
   );
 }

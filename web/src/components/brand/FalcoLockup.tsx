@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { FalcoMark } from "./FalcoMark";
 
 interface FalcoLockupProps {
   className?: string;
@@ -6,18 +7,20 @@ interface FalcoLockupProps {
   wordmark?: boolean;
   /** Small mono line after the wordmark, e.g. "by Salto Ángel". */
   suffix?: string;
+  /** Play the mark's entrance once on mount. */
+  animated?: boolean;
 }
 
 /** The Falco mark (falcon icon) plus the wordmark. */
-export function FalcoLockup({ className, wordmark = true, suffix }: FalcoLockupProps) {
+export function FalcoLockup({ className, wordmark = true, suffix, animated = false }: FalcoLockupProps) {
   return (
     <span className={cn("inline-flex items-center gap-2 leading-none", className)}>
-      <img
-        src="/falco-icon.png"
-        alt={wordmark ? "" : "Falco"}
-        className="size-7 shrink-0 rounded-md"
+      <FalcoMark
+        className="size-7 shrink-0 text-foreground"
         width={28}
         height={28}
+        title={wordmark ? undefined : "Falco"}
+        animated={animated}
       />
       {wordmark && (
         <span className="flex min-w-0 flex-col gap-0.5">

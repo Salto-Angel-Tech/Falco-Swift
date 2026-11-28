@@ -1,26 +1,37 @@
-import { CircleAlert, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { CircleAlert, ListChecks, SlidersHorizontal, ToggleLeft, Trash2, type LucideIcon } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { useState, type ReactNode } from "react";
 import type { Question, QuestionType } from "@/api/types";
 import { Field } from "@/components/common/Field";
 import { StringListEditor } from "@/components/common/StringListEditor";
+import { ChoiceCards } from "@/components/common/wizard/ChoiceCards";
+import { Collapse } from "@/components/motion/primitives";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { changeType } from "@/lib/questions";
 import { validateName, validateQuestion } from "@/lib/validation";
 
-const TYPE_HELP: Record<QuestionType, string> = {
-  noul: "Yes/no statement: the model returns the probability that it holds.",
-  choice: "Pick one of the options: the model returns a distribution over them.",
-  score: "Ordered levels, lowest first: the model returns a 0-1 score and a distribution.",
+const TYPE_INFO: Record<QuestionType, { title: string; description: string; example: ReactNode; icon: LucideIcon }> = {
+  noul: {
+    title: "Yes / no",
+    description: "Is a statement true? The model returns how likely it is.",
+    example: "“The customer is angry” → 82% yes",
+    icon: ToggleLeft,
+  },
+  choice: {
+    title: "One of several",
+    description: "Picks one option. The model returns a share for each.",
+    example: "Area: billing · tech · sales → billing",
+    icon: ListChecks,
+  },
+  score: {
+    title: "Scale",
+    description: "Rates on ordered levels. The model returns a 0–1 score.",
+    example: "Urgency: low < medium < high → 0.7",
+    icon: SlidersHorizontal,
+  },
 };
 
 interface QuestionEditorProps {
@@ -52,7 +63,6 @@ export function QuestionEditor({
   const [draftName, setDraftName] = useState(name);
   const [question, setQuestion] = useState<Question>(initial);
   const [nameError, setNameError] = useState<string | null>(null);
-  const typeId = useId();
 
   const errors = validateQuestion(question);
 
@@ -72,7 +82,7 @@ export function QuestionEditor({
         save();
       }}
     >
-      <Field label="Name" error={nameError} hint="Key in questions.json and in the model output.">
+      <Field label="Name" error={nameError} hint="Key in the question set and in the model output.">
         <Input
           value={draftName}
           autoComplete="off"
@@ -84,25 +94,23 @@ export function QuestionEditor({
         />
       </Field>
 
-      <Field label="Type" hint={TYPE_HELP[question.type]} htmlFor={typeId}>
-        <Select
+      <div className="flex flex-col gap-2">
+        <span className="text-[13px] font-medium text-muted-foreground">Type</span>
+        <ChoiceCards<QuestionType>
+          label="Type"
+          options={types.map((type) => ({
+            value: type,
+            title: TYPE_INFO[type].title,
+            description: TYPE_INFO[type].description,
+            icon: TYPE_INFO[type].icon,
+            detail: TYPE_INFO[type].example,
+          }))}
           value={question.type}
-          onValueChange={(type) => setQuestion(changeType(question, type as QuestionType))}
-        >
-          <SelectTrigger id={typeId} className="w-full sm:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {types.map((type) => (
-              <SelectItem key={type} value={type}>
-                {type}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+          onChange={(type) => setQuestion(changeType(question, type))}
+        />
+      </div>
 
-      <Field label="Instructions">
+      <Field label="Instructions" hint="The question in plain words, as you would ask a colleague.">
         <Textarea
           rows={3}
           value={question.instructions}
@@ -111,34 +119,48 @@ export function QuestionEditor({
       </Field>
 
       {question.type === "choice" && (
-        <StringListEditor
-          label="options"
-          items={question.options}
-          onChange={(options) => setQuestion({ ...question, options })}
-        />
+        <div className="flex flex-col gap-1">
+          <StringListEditor
+            label="options"
+            items={question.options}
+            onChange={(options) => setQuestion({ ...question, options })}
+          />
+          <p className="text-caption text-text-3">
+            At least two. Keep them distinct, so each example clearly fits one.
+          </p>
+        </div>
       )}
       {question.type === "score" && (
-        <StringListEditor
-          label="levels"
-          ordered
-          items={question.levels}
-          onChange={(levels) => setQuestion({ ...question, levels })}
-        />
+        <div className="flex flex-col gap-1">
+          <StringListEditor
+            label="levels"
+            ordered
+            items={question.levels}
+            onChange={(levels) => setQuestion({ ...question, levels })}
+          />
+          <p className="text-caption text-text-3">
+            Lowest first, e.g. low, medium, high. Use the arrows to reorder them.
+          </p>
+        </div>
       )}
 
-      {(errors.length > 0 || serverError) && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>
-            <ul aria-label="Validation errors" className="list-none">
-              {errors.map((error) => (
-                <li key={error}>{error}</li>
-              ))}
-              {serverError && <li>Server: {serverError}</li>}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
+      <AnimatePresence initial={false}>
+        {(errors.length > 0 || serverError) && (
+          <Collapse key="errors">
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>
+                <ul aria-label="Validation errors" className="list-none">
+                  {errors.map((error) => (
+                    <li key={error}>{error}</li>
+                  ))}
+                  {serverError && <li>Server: {serverError}</li>}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          </Collapse>
+        )}
+      </AnimatePresence>
 
       <div className="flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:items-center">
         {onDelete && (

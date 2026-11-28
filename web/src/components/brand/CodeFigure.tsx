@@ -31,7 +31,7 @@ export const CodeFigure = forwardRef<HTMLPreElement, CodeFigureProps>(function C
         tabIndex={0}
         aria-label={label}
         className={cn(
-          "m-0 overflow-auto p-4 font-mono text-code-base whitespace-pre text-code-foreground [tab-size:2] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-bright",
+          "m-0 overflow-auto p-4 font-mono text-code-base whitespace-pre text-code-foreground [tab-size:2] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
           preClassName,
         )}
       >
